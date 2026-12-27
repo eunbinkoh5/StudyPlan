@@ -10,6 +10,7 @@ export const routes = [
 ];
 export function errorResponse(error) {
   if (error instanceof ApiError) return [error.status, {message: error.message}];
+  if (error instanceof URIError) return [400, {message:'요청 경로의 인코딩이 올바르지 않습니다.'}];
   if (error.type === 'entity.parse.failed') return [400, {message:'올바른 JSON 형식이 아닙니다.'}];
   if (error.type === 'entity.too.large') return [413, {message:'요청 데이터가 너무 큽니다.'}];
   console.error(error);

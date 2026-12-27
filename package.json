@@ -8,8 +8,8 @@
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
     "offline": "node backend/offline-server.js",
-    "test": "node --test tests/api.test.js tests/frontend-api.test.js tests/task-view.test.js",
-    "test:express": "node tests/api.test.js --express",
+    "test": "node --test tests/api.test.js tests/frontend-api.test.js tests/task-view.test.js tests/backend-final.test.js",
+    "test:express": "node tests/api.test.js --express && node tests/backend-final.test.js --express",
     "test:frontend": "node --test tests/frontend-api.test.js tests/task-view.test.js"
   },
   "engines": {

@@ -27,7 +27,11 @@ export function createOfflineServer(store = createStore()) {
           if (['POST','PUT','PATCH'].includes(method)) {
             if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) throw new ApiError(400,'JSON 객체를 입력해 주세요.');
             let length = 0; const chunks = [];
-            for await (const chunk of req) { length += chunk.length; if (length > 32768) throw new ApiError(413,'요청 데이터가 너무 큽니다.'); chunks.push(chunk); }
+            for await (const chunk of req) {
+              length += chunk.length;
+              if (length <= 32768) chunks.push(chunk);
+            }
+            if (length > 32768) throw new ApiError(413,'요청 데이터가 너무 큽니다.');
             try { body = JSON.parse(Buffer.concat(chunks).toString()); } catch { throw new ApiError(400,'올바른 JSON 형식이 아닙니다.'); }
           }
           return respond(...handler(store, match[1] ? decodeURIComponent(match[1]) : undefined, body));

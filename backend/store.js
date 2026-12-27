@@ -43,15 +43,33 @@ export function createStore(file = process.env.DATA_FILE || defaultFile) {
   fs.mkdirSync(path.dirname(filename), { recursive: true });
   if (!fs.existsSync(filename)) fs.writeFileSync(filename, '[]\n', 'utf8');
   function read() {
-    const data = JSON.parse(fs.readFileSync(filename, 'utf8'));
-    if (!Array.isArray(data)) throw new Error('tasks.json must contain an array');
+    let raw, data;
+    try { raw = fs.readFileSync(filename, 'utf8'); }
+    catch { throw new ApiError(500, '과제 데이터 파일을 읽을 수 없습니다. 파일 및 접근 권한을 확인해 주세요.'); }
+    try { data = JSON.parse(raw); }
+    catch { throw new ApiError(500, '과제 데이터 파일의 JSON 형식이 손상되었습니다. 원본을 백업한 후 복구해 주세요.'); }
+    try {
+      if (!Array.isArray(data)) throw new Error();
+      const ids = new Set();
+      for (const task of data) {
+        if (!task || typeof task !== 'object' || Array.isArray(task)) throw new Error();
+        const {id, ...body} = task;
+        if (typeof id !== 'string' || !id.trim() || ids.has(id) || !fields.every(key => Object.hasOwn(body,key))) throw new Error();
+        validate(body);
+        ids.add(id);
+      }
+    } catch { throw new ApiError(500, '저장된 과제 데이터의 형식 또는 식별자가 올바르지 않습니다. 원본을 백업한 후 복구해 주세요.'); }
     return data;
   }
   // 단일 Node.js 프로세스에서 읽기-수정-쓰기를 동기적으로 수행하고 임시 파일을 교체한다.
   function save(tasks) {
     const temp = `${filename}.${randomUUID()}.tmp`;
     try { fs.writeFileSync(temp, JSON.stringify(tasks, null, 2) + '\n', 'utf8'); fs.renameSync(temp, filename); }
-    finally { if (fs.existsSync(temp)) fs.unlinkSync(temp); }
+    catch { throw new ApiError(500, '과제 데이터를 저장하지 못했습니다. 저장 공간 및 파일 접근 권한을 확인해 주세요.'); }
+    finally {
+      try { if (fs.existsSync(temp)) fs.unlinkSync(temp); }
+      catch (error) { console.error('임시 파일 정리 실패:', error.code || error.message); }
+    }
   }
   function locate(tasks, id) {
     const index = tasks.findIndex(task => task.id === id);
