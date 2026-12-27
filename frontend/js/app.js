@@ -1,14 +1,9 @@
 import { api } from './api.js';
 import { listStateMessage, connectionAfterError, mutationErrorMessage } from './view-state.js';
+import { localDate, daysUntil, taskStatus, summarizeTasks, selectTasks } from './task-view.js';
 const $ = selector => document.querySelector(selector);
 const dialog = $('#task-dialog'), form = $('#task-form'), list = $('#task-list');
 let tasks = [], page = 'dashboard', filter = 'all', loadState = 'loading', busy = false, editing = null;
-function localDate(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
-}
-function daysUntil(date) {
-  return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${localDate()}T00:00:00Z`))/86400000);
-}
 function connection(state) {
   $('#connection-dot').className = `connection-dot ${state === 'online' || state === 'offline' ? state : ''}`;
   $('#connection-text').textContent = ({online:'서버 연결됨', offline:'서버 연결 확인 필요', checking:'서버 연결 확인 중', unknown:'서버 상태 확인 필요'})[state];
@@ -18,6 +13,7 @@ function notice(message = '', error = false) {
 }
 function setBusy(value) {
   busy = value;
+  list.setAttribute('aria-busy',String(value));
   for (const el of document.querySelectorAll('#add-task,#reload,.task-actions button,.task-check,#save-task')) el.disabled = value;
 }
 function empty(title, description) {
@@ -27,18 +23,26 @@ function empty(title, description) {
   const p = document.createElement('p'); p.textContent=description; div.append(icon,strong,p); list.replaceChildren(div);
 }
 function render() {
-  $('#total-count').textContent = loadState === 'ready' ? tasks.length : '—';
-  $('#pending-count').textContent = loadState === 'ready' ? tasks.filter(t=>!t.completed).length : '—';
-  $('#done-count').textContent = loadState === 'ready' ? tasks.filter(t=>t.completed).length : '—';
+  const ready = loadState === 'ready';
+  const summary = summarizeTasks(ready ? tasks : []);
+  for (const [id,key] of [['total-count','total'],['pending-count','pending'],['done-count','done'],['soon-count','soon'],['overdue-count','overdue']]) {
+    $('#'+id).textContent = ready ? summary[key] : '—';
+  }
+  $('#progress-rate').textContent = ready ? `${summary.rate}%` : '—';
+  $('#progress-detail').textContent = ready ? `전체 ${summary.total}개 중 ${summary.done}개 완료` : '과제 조회 후 표시됩니다.';
+  $('#completion-progress').value = summary.rate;
+  $('#completion-progress').hidden = !ready;
   const stateMessage = listStateMessage(loadState);
-  if (stateMessage) { empty(...stateMessage); return; }
-  const query = $('#search').value.trim().toLowerCase();
-  let items = tasks.filter(t => (filter === 'all' || (filter === 'done' ? t.completed : !t.completed)) && `${t.subject} ${t.title}`.toLowerCase().includes(query));
-  if ($('#sort').value === 'due') items.sort((a,b)=>Number(a.completed)-Number(b.completed)||a.dueDate.localeCompare(b.dueDate));
-  else if ($('#sort').value === 'latest') items.reverse();
-  else items.sort((a,b)=>a.subject.localeCompare(b.subject,'ko'));
-  if (page === 'dashboard' && filter === 'all' && !query) items = items.filter(t=>!t.completed).slice(0,5);
-  if (!items.length) { empty('표시할 과제가 없습니다.', tasks.length ? '필터를 변경하거나 일정 관리에서 전체 과제를 확인하세요.' : '과제 등록 버튼을 눌러 첫 학습 일정을 추가하세요.'); return; }
+  if (stateMessage) { $('#result-count').textContent = ''; empty(...stateMessage); return; }
+  const query = $('#search').value;
+  const items = selectTasks(tasks,{page,filter,query,sort:$('#sort').value});
+  $('#result-count').textContent = page === 'tasks' ? `총 ${items.length}개의 과제` : '';
+  if (!items.length) {
+    if (!tasks.length) empty('등록된 과제가 없습니다.','과제 등록 버튼을 눌러 첫 학습 일정을 추가하세요.');
+    else if (page === 'dashboard') empty('진행 중인 과제가 없습니다.','일정 관리에서 완료한 과제를 확인하세요.');
+    else empty('검색 조건에 맞는 과제가 없습니다.','초기화 버튼으로 전체 과제를 확인하세요.');
+    return;
+  }
   const fragment = document.createDocumentFragment();
   for (const task of items) {
     const row = $('#task-template').content.firstElementChild.cloneNode(true);
@@ -46,12 +50,14 @@ function render() {
     row.querySelector('.subject').textContent = task.subject;
     row.querySelector('.task-title').textContent = task.title;
     row.querySelector('.memo').textContent = task.memo || '';
-    const remaining = daysUntil(task.dueDate), status = row.querySelector('.status');
-    status.textContent = task.completed ? '완료' : remaining < 0 ? '기한 초과' : remaining <= 3 ? '마감 임박' : '진행 중';
-    if (!task.completed) status.classList.add(remaining < 0 ? 'overdue' : remaining <= 3 ? 'soon' : 'normal');
+    const remaining = daysUntil(task.dueDate), status = row.querySelector('.status'), state = taskStatus(task);
+    status.textContent = ({done:'완료',overdue:'기한 초과',soon:'마감 임박',pending:'진행 중'})[state];
+    if (!task.completed) status.classList.add(state === 'pending' ? 'normal' : state);
     row.querySelector('.due-date').textContent = `마감일 ${task.dueDate} · ${remaining===0?'D-Day':remaining>0?`D-${remaining}`:`D+${-remaining}`}`;
     const check = row.querySelector('.task-check'); check.setAttribute('aria-pressed', String(task.completed)); check.setAttribute('aria-label', `${task.title} ${task.completed?'완료 취소':'완료 처리'}`);
     check.addEventListener('click',()=>mutate(()=>api.toggle(task.id,!task.completed),'완료 상태를 변경했습니다.'));
+    row.querySelector('.edit').setAttribute('aria-label', `${task.title} 수정`);
+    row.querySelector('.delete').setAttribute('aria-label', `${task.title} 삭제`);
     row.querySelector('.edit').addEventListener('click',()=>openForm(task));
     row.querySelector('.delete').addEventListener('click',()=>{if(confirm(`‘${task.title}’ 과제를 삭제할까요?`)) mutate(()=>api.remove(task.id),'과제를 삭제했습니다.');});
     fragment.append(row);
@@ -94,8 +100,8 @@ form.addEventListener('submit', event => {
   event.preventDefault(); const e=form.elements;
   const task={subject:e.subject.value.trim(),title:e.title.value.trim(),dueDate:e.dueDate.value,memo:e.memo.value.trim(),completed:e.completed.checked};
   if (!task.subject || !task.title || !task.dueDate) { $('#form-error').textContent='과목명, 과제명, 마감일을 입력해 주세요.'; $('#form-error').hidden=false; return; }
-  const target=editing; if (!target && page==='dashboard') filter='all';
-  mutate(()=>target?api.update(target.id,task):api.create(task),target?'과제 정보를 수정했습니다.':'새 과제를 등록했습니다.',true);
+  const target=editing;
+  mutate(()=>target?api.update(target.id,task):api.create(task),target?'과제 정보를 수정했습니다.':'새 과제를 등록했습니다. 일정 관리에서 확인할 수 있습니다.',true);
 });
 function changePage() {
   page = location.hash === '#tasks' ? 'tasks' : 'dashboard'; const dashboard=page==='dashboard';
@@ -103,13 +109,14 @@ function changePage() {
   $('#page-title').textContent=dashboard?'대시보드':'일정 관리'; $('#breadcrumb').textContent=$('#page-title').textContent;
   $('#page-description').textContent=dashboard?'오늘의 학습 일정과 마감 예정 과제를 확인하세요.':'과목별 과제를 등록하고 진행 상태를 관리하세요.';
   $('#list-title').textContent=dashboard?'마감 예정 과제':'전체 과제 목록'; $('#list-description').textContent=dashboard?'미완료 과제 중 마감일이 가까운 5개를 표시합니다.':'등록한 과제를 검색하고 수정하거나 완료 처리할 수 있어요.';
-  $('#toolbar').hidden=dashboard; filter='all'; $('#search').value=''; $('#sort').value='due';
+  $('#toolbar').hidden=dashboard; $('#result-bar').hidden=dashboard; filter='all'; $('#search').value=''; $('#sort').value='due';
   document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter))); render(); setBusy(busy);
 }
 $('#add-task').addEventListener('click',()=>openForm()); $('#reload').addEventListener('click',refresh);
 for(const id of ['#close-dialog','#cancel-dialog']) $(id).addEventListener('click',()=>{if(!busy)dialog.close();});
 dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
 document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{filter=button.dataset.filter; document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));render();setBusy(busy);}));
+$('#reset-filters').addEventListener('click',()=>{filter='all'; $('#search').value=''; $('#sort').value='due'; document.querySelectorAll('[data-filter]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.filter===filter))); render();setBusy(busy);});
 $('#search').addEventListener('input',()=>{render();setBusy(busy);}); $('#sort').addEventListener('change',()=>{render();setBusy(busy);});
 window.addEventListener('hashchange',changePage); $('#today').textContent=new Intl.DateTimeFormat('ko-KR',{dateStyle:'long'}).format(new Date());
 changePage(); refresh();

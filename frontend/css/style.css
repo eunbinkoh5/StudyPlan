@@ -212,3 +212,47 @@ footer { display: flex; justify-content: space-between; gap: 12px; padding-top: 
   footer { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* 최종 검토: 진행률, 마감 정보, 터치 환경 및 검색 결과 */
+.progress-summary { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr); gap:14px; margin-top:16px; }
+.progress-main,.deadline-stat { min-width:0; padding:15px 16px; background:var(--paper); border:1px solid var(--line); border-radius:10px; }
+.progress-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; }
+.progress-heading h3,.deadline-stat span { font-size:13px; color:var(--muted); font-weight:600; }
+.progress-heading strong { color:var(--accent); font-size:16px; }
+.progress-main progress { display:block; width:100%; height:10px; border:0; border-radius:10px; overflow:hidden; accent-color:var(--accent); background:var(--accent-soft); }
+.progress-main progress::-webkit-progress-bar { background:var(--accent-soft); }
+.progress-main progress::-webkit-progress-value { background:var(--accent); }
+.progress-main progress::-moz-progress-bar { background:var(--accent); }
+.progress-main small { display:block; margin-top:8px; color:var(--muted); font-size:11px; }
+.deadline-stat { display:flex; flex-direction:column; justify-content:center; gap:6px; }
+.deadline-stat strong { font-size:23px; color:#8b5b20; }
+.overdue-stat strong { color:var(--danger); }
+.filters { flex-wrap:wrap; max-width:100%; }
+.result-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; color:var(--muted); font-size:12px; }
+#reset-filters { font-size:12px; min-height:36px; }
+.task-meta,.subject { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:760px) {
+  .sidebar nav a,.primary,.secondary,.filters button { min-height:44px; }
+  .task-check { width:44px; height:44px; }
+  .task-actions button { min-height:44px; min-width:44px; }
+  .icon-button { width:44px; height:44px; }
+  #search,#sort,#reset-filters { min-height:44px; }
+  .progress-summary { gap:8px; }
+  .progress-main,.deadline-stat { padding:12px; }
+}
+@media (max-width:480px) {
+  .progress-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .progress-main { grid-column:1 / -1; }
+  .task-main { flex:1 1 calc(100% - 56px); }
+  .task-actions { margin-left:56px; }
+  #add-task { min-height:44px; }
+  .page-heading > div { min-width:0; }
+  .result-bar { flex-wrap:wrap; }
+}
+@media (max-width:360px) {
+  .stat-icon { display:none; }
+  .search-sort { flex-wrap:wrap; }
+  .search-wrap,#sort { flex:1 1 100%; max-width:none; }
+  .sidebar nav { width:100%; }
+  .sidebar nav a { flex:1; justify-content:center; }
+}
