@@ -1,16 +1,17 @@
 import { api } from './api.js';
+import { listStateMessage, connectionAfterError, mutationErrorMessage } from './view-state.js';
 const $ = selector => document.querySelector(selector);
 const dialog = $('#task-dialog'), form = $('#task-form'), list = $('#task-list');
-let tasks = [], page = 'dashboard', filter = 'all', loaded = false, busy = false, editing = null;
+let tasks = [], page = 'dashboard', filter = 'all', loadState = 'loading', busy = false, editing = null;
 function localDate(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
 }
 function daysUntil(date) {
   return Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${localDate()}T00:00:00Z`))/86400000);
 }
-function connection(online) {
-  $('#connection-dot').className = `connection-dot ${online?'online':'offline'}`;
-  $('#connection-text').textContent = online?'서버 연결됨':'서버 연결 확인 필요';
+function connection(state) {
+  $('#connection-dot').className = `connection-dot ${state === 'online' || state === 'offline' ? state : ''}`;
+  $('#connection-text').textContent = ({online:'서버 연결됨', offline:'서버 연결 확인 필요', checking:'서버 연결 확인 중', unknown:'서버 상태 확인 필요'})[state];
 }
 function notice(message = '', error = false) {
   const el = $('#notice'); el.hidden = !message; el.classList.toggle('error', error); el.textContent = message;
@@ -26,10 +27,11 @@ function empty(title, description) {
   const p = document.createElement('p'); p.textContent=description; div.append(icon,strong,p); list.replaceChildren(div);
 }
 function render() {
-  $('#total-count').textContent = loaded ? tasks.length : '—';
-  $('#pending-count').textContent = loaded ? tasks.filter(t=>!t.completed).length : '—';
-  $('#done-count').textContent = loaded ? tasks.filter(t=>t.completed).length : '—';
-  if (!loaded) { empty('과제 데이터를 불러오지 못했습니다.','서버를 실행한 뒤 새로고침 버튼을 눌러 주세요.'); return; }
+  $('#total-count').textContent = loadState === 'ready' ? tasks.length : '—';
+  $('#pending-count').textContent = loadState === 'ready' ? tasks.filter(t=>!t.completed).length : '—';
+  $('#done-count').textContent = loadState === 'ready' ? tasks.filter(t=>t.completed).length : '—';
+  const stateMessage = listStateMessage(loadState);
+  if (stateMessage) { empty(...stateMessage); return; }
   const query = $('#search').value.trim().toLowerCase();
   let items = tasks.filter(t => (filter === 'all' || (filter === 'done' ? t.completed : !t.completed)) && `${t.subject} ${t.title}`.toLowerCase().includes(query));
   if ($('#sort').value === 'due') items.sort((a,b)=>Number(a.completed)-Number(b.completed)||a.dueDate.localeCompare(b.dueDate));
@@ -59,11 +61,11 @@ function render() {
 async function load() {
   const data = await api.list();
   if (!Array.isArray(data)) throw new Error('과제 목록 응답이 올바르지 않습니다.');
-  tasks = data; loaded = true; connection(true); render();
+  tasks = data; loadState = 'ready'; connection('online'); render(); setBusy(busy);
 }
 async function refresh() {
-  if (busy) return; setBusy(true); notice();
-  try { await load(); } catch (error) { loaded=false; connection(false); notice(error.message,true); render(); }
+  if (busy) return; loadState = 'loading'; connection('checking'); notice(); render(); setBusy(true);
+  try { await load(); } catch (error) { loadState='error'; connection(connectionAfterError(error)); notice(error.message,true); render(); }
   finally {setBusy(false);}
 }
 // 변경 요청과 이후 조회는 분리해, 저장 성공 후 조회만 실패한 경우 중복 등록을 방지한다.
@@ -73,10 +75,12 @@ async function mutate(action, message, fromForm = false) {
     await action();
     if (fromForm) dialog.close();
     try { await load(); notice(message); }
-    catch (error) { loaded=false; connection(false); render(); notice(`변경은 저장되었지만 목록 갱신에 실패했습니다. 새로고침해 주세요. (${error.message})`,true); }
+    catch (error) { loadState='error'; connection(connectionAfterError(error)); render(); notice(`변경은 저장되었지만 목록 갱신에 실패했습니다. 새로고침해 주세요. (${error.message})`,true); }
   } catch (error) {
-    if (fromForm) { $('#form-error').textContent=error.message; $('#form-error').hidden=false; }
-    else notice(error.message,true);
+    connection(connectionAfterError(error));
+    const message = mutationErrorMessage(error);
+    if (fromForm) { $('#form-error').textContent=message; $('#form-error').hidden=false; }
+    else notice(message,true);
   } finally { setBusy(false); }
 }
 function openForm(task = null) {
