@@ -1,72 +1,93 @@
-# StudyPlan — Week 5 Integration
+# StudyPlan — 최종 웹 프로젝트
 
-기초웹개발론 학습공동체 지뇽2의 5회차 학습 목표에 맞춘 독립 실행용 웹사이트 코드. 기존 보고서의 화면 구성과 API 데이터 항목을 기준으로 새로 구성했으며, 기존 GitHub 저장소의 소스는 병합하지 않았다.
+기초웹개발론 학습공동체 지뇽2의 대학생 과제 및 학습 일정 관리 웹사이트. HTML·CSS·JavaScript 기반 프론트엔드와 Node.js·Express REST API를 연결하고, 과제 데이터를 JSON 파일에 저장하는 단일 사용자용 로컬 학습 프로젝트다.
 
-## 로컬 실행
+## 주요 기능
 
-Node.js 20 이상과 npm을 준비한다. VS Code로 이 폴더(package.json이 있는 위치)를 열고 터미널에서 실행한다.
+- 대시보드: 전체·진행 중·완료 과제 수, 완료율, 3일 이내 마감, 기한 초과, 마감일 순 미완료 과제 최대 5개
+- 일정 관리: 과제 등록·조회·수정·삭제, 완료 상태 변경, 과목명·과제명 검색, 전체·진행 중·마감 임박·기한 초과·완료 필터, 정렬 및 초기화
+- 사용자 인터페이스: 반응형 화면, 모바일 터치 영역, 입력값 검증, 로딩·빈 목록·오류 상태 구분, 키보드 포커스 복원
+- REST API: HTTP 상태 코드, JSON 요청·응답, CORS 로컬 정책, 네트워크 오류 및 변경 성공 후 조회 실패 안내
+- 데이터 저장: `backend/data/tasks.json` 자동 생성, UUID 식별자, 저장 무결성 확인, 임시 파일 교체 방식 저장
+
+## 실행 방법
+
+Node.js 20 이상과 npm이 필요하다. 프로젝트 최상위 폴더에서 실행한다.
 
 ```bash
-npm install
+npm ci
 npm start
 ```
 
-브라우저에서 http://127.0.0.1:3000 을 연다. HTML 파일을 직접 더블클릭하거나 Live Server로 실행할 필요가 없다. Express 서버가 정적 파일과 API를 같은 포트에서 제공한다. 종료: Ctrl+C.
+브라우저에서 http://127.0.0.1:3000 을 연다. Express가 정적 파일과 REST API를 같은 포트에서 제공하므로 HTML을 직접 열거나 Live Server를 별도로 실행할 필요가 없다. 종료는 Ctrl+C.
 
-개발 중 자동 재실행은 `npm run dev` (서버 파일 변경 감시). npm 설치가 불가능한 경우 `npm run offline`으로 Node.js 내장 HTTP 서버를 실행할 수 있다. 이는 동일한 저장 로직과 API를 사용하는 별도 대체 모드로, Express 실습 자체를 대체했다고 기록해서는 안 된다. 두 모드는 동시에 실행하지 않는다.
+- `npm run dev`: 서버 파일 변경 감시
+- `npm run offline`: npm 패키지 설치가 어려울 때 사용하는 Node.js 내장 HTTP 대체 서버. Express 실행 및 테스트와 구분한다.
+- `PORT`, `DATA_FILE` 환경변수로 포트와 저장 파일 경로를 지정할 수 있다. 두 서버를 동시에 실행하지 않는다.
 
-## 구현 기능
-
-- 대시보드: 전체/진행 중/완료 통계, 마감 예정 과제 최대 5개
-- 일정 관리: 과제 등록·조회·수정·삭제, 완료 상태 변경, 검색·필터·정렬
-- Fetch API, async/await, JSON 요청/응답, 성공/실패 안내, 서버 연결 실패 처리
-- Express 라우팅, JSON 미들웨어, 서버 측 입력 검증, CORS 기본 정책
-- `backend/data/tasks.json`에 JSON 파일 저장. 최초 실행 시 빈 배열로 자동 생성된다. 페이지 새로고침 및 서버 재시작 이후에도 데이터가 유지된다.
-
-## 코드 구조
+## 프로젝트 구조
 
 ```text
-StudyPlan-week5/
+StudyPlan/
 ├── frontend/
 │   ├── index.html
 │   ├── css/style.css
-│   └── js/{app,api}.js
+│   └── js/
+│       ├── app.js         # 화면 렌더링과 이벤트
+│       ├── api.js         # Fetch API 및 오류 분류
+│       ├── task-view.js   # 날짜·통계·필터 로직
+│       └── view-state.js  # 조회 및 오류 상태
 ├── backend/
-│   ├── server.js          # Express 서버
-│   ├── offline-server.js  # Node.js 내장 HTTP 대체 서버
-│   ├── http.js            # API 라우트 정의 및 오류 처리
-│   ├── store.js           # 데이터 검증 및 JSON 저장
+│   ├── server.js          # Express
+│   ├── offline-server.js  # 내장 HTTP 대체 서버
+│   ├── http.js            # REST API 및 오류 응답
+│   ├── store.js           # 데이터 검증과 JSON 저장
 │   └── data/tasks.example.json
+├── tests/
+│   ├── api.test.js
+│   ├── backend-final.test.js
+│   ├── frontend-api.test.js
+│   ├── task-view.test.js
+│   └── ui-offline-check.py
 ├── docs/
-│   ├── api-spec.md
-│   ├── test-results.md
-│   └── troubleshooting.md
-├── tests/api.test.js
 ├── package.json
-├── .gitignore
-└── README.md
+└── package-lock.json
 ```
 
 ## 테스트
 
 ```bash
-npm test                # 의존성 설치 없이 공통 API를 오프라인 HTTP 서버로 테스트
-npm run test:express    # npm install 이후 실제 Express 서버 경로 테스트
+npm test
+npm run test:frontend
+npm run test:express
 ```
 
-테스트는 임시 데이터 파일을 사용하므로 실제 입력한 과제에 영향을 주지 않는다. 제작 환경에서는 npm 레지스트리 연결과 Chromium 로컬 URL 접근이 차단되었으므로 Express 및 실제 브라우저 테스트는 로컬에서 추가 진행해야 한다. `docs/test-results.md` 참고.
+`npm test`는 npm 의존성 없이 Node.js 내장 HTTP 서버 및 프론트엔드 단위 테스트를 실행한다. `npm run test:express`는 `npm ci` 이후 실제 Express 경로를 별도로 검증한다. 모든 API 테스트는 임시 데이터 파일을 사용한다.
 
-## GitHub 업로드
-
-실제 과제 데이터 파일과 node_modules는 .gitignore에 포함된다. 테스트용 데이터는 개인 정보 없이 입력한다. 새 저장소를 사용할 때만 아래 명령을 사용하고, 기존 저장소라면 먼저 백업 및 변경사항 비교 후 병합한다.
+선택 사항: Python과 Chromium을 이용한 UI 검증(모의 API).
 
 ```bash
-git init
-git add .
-git commit -m "feat: integrate StudyPlan frontend and backend"
-git branch -M main
-git remote add origin <본인의 GitHub 저장소 URL>
-git push -u origin main
+python -m pip install playwright
+python -m playwright install chromium
+python tests/ui-offline-check.py
 ```
 
-GitHub는 소스코드 저장소이며 GitHub Pages만으로 Node.js/Express 백엔드를 실행할 수 없다. 공개 배포는 별도 서버 호스팅이 필요하다. 이 프로젝트는 단일 사용자·단일 서버 프로세스의 로컬 학습용이며 로그인, 접근 권한, 다중 사용자 동시 저장 기능은 범위에 포함하지 않는다.
+시스템 Chromium을 사용하는 경우 `CHROMIUM_PATH` 환경변수에 실행 파일 경로를 설정할 수 있다. 이 검사는 브라우저에서 HTML/CSS와 JavaScript를 실행하지만 실제 HTTP 연동 E2E 검사는 아니다.
+
+2026-12-27 최종 검토에서 `npm test` 30개 및 Chromium 모의 API 검증 9개 그룹을 통과했다. Express 패키지 설치 제한과 브라우저의 직접 로컬 주소 접근 차단으로 실제 Express 및 브라우저–서버 E2E 검증은 남아 있다. 자세한 범위는 [테스트 기록](docs/test-results.md)을 참고한다.
+
+## 기술 문서 및 시연
+
+- [API 명세](docs/api-spec.md)
+- [테스트 기록](docs/test-results.md)
+- [오류 해결 방법](docs/troubleshooting.md)
+- [최종 개선 이력](docs/changelog.md)
+- [최종 시연 가이드](docs/demo-guide.md)
+- [프로젝트 요약](docs/project-summary.md)
+- [기술적 회고 및 팀원별 회고 작성 안내](docs/retrospective.md)
+
+## 데이터 및 배포 범위
+
+실제 입력한 과제 파일과 node_modules는 Git에 포함하지 않는다. 저장 파일이 손상되면 원본을 먼저 백업하고 정상 JSON 및 각 과제의 필드와 ID를 확인한다. 손상된 파일을 빈 배열로 자동 덮어쓰지 않는다.
+
+현재 프로젝트는 단일 사용자·단일 Node.js 프로세스의 로컬 학습용이며 인증, 다중 사용자, DB 기반 동시성 제어, 공개 서버 배포는 범위 밖이다. GitHub Pages는 Express 서버를 실행하지 못한다. 실제 공개 서비스로 운영하려면 별도 호스팅, 인증과 권한 제어, 영속 저장소 및 보안 검토가 필요하다.

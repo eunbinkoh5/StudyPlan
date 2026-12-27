@@ -1,8 +1,8 @@
 {
-  "name": "studyplan-week5",
-  "version": "1.0.0",
+  "name": "studyplan",
+  "version": "1.1.0",
   "private": true,
-  "description": "StudyPlan - 기초웹개발론 5회차 프론트엔드·백엔드 연동",
+  "description": "StudyPlan - 기초웹개발론 학습공동체 최종 웹 프로젝트",
   "type": "module",
   "scripts": {
     "start": "node backend/server.js",
