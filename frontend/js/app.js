@@ -16,6 +16,18 @@ function setBusy(value) {
   list.setAttribute('aria-busy',String(value));
   for (const el of document.querySelectorAll('#add-task,#reload,.task-actions button,.task-check,#save-task')) el.disabled = value;
 }
+// 목록을 다시 렌더링한 뒤 키보드 사용자가 작업을 이어갈 수 있도록 한다.
+function restoreFocus(target) {
+  if (!target) return;
+  const active = document.activeElement;
+  if (dialog.open) {
+    if (!dialog.contains(active) || active === dialog) $('#save-task').focus();
+    return;
+  }
+  if (active && active !== document.body && active !== document.documentElement && active.isConnected && !active.disabled) return;
+  const row = target.id && [...list.querySelectorAll('[data-task-id]')].find(el=>el.dataset.taskId === target.id);
+  (row?.querySelector(target.control) || $(target.fallback)).focus();
+}
 function empty(title, description) {
   const div = document.createElement('div'); div.className='empty';
   const icon = document.createElement('div'); icon.className='empty-icon'; icon.textContent='▤'; icon.setAttribute('aria-hidden','true');
@@ -46,6 +58,7 @@ function render() {
   const fragment = document.createDocumentFragment();
   for (const task of items) {
     const row = $('#task-template').content.firstElementChild.cloneNode(true);
+    row.dataset.taskId = task.id;
     row.classList.toggle('done', task.completed);
     row.querySelector('.subject').textContent = task.subject;
     row.querySelector('.task-title').textContent = task.title;
@@ -55,11 +68,11 @@ function render() {
     if (!task.completed) status.classList.add(state === 'pending' ? 'normal' : state);
     row.querySelector('.due-date').textContent = `마감일 ${task.dueDate} · ${remaining===0?'D-Day':remaining>0?`D-${remaining}`:`D+${-remaining}`}`;
     const check = row.querySelector('.task-check'); check.setAttribute('aria-pressed', String(task.completed)); check.setAttribute('aria-label', `${task.title} ${task.completed?'완료 취소':'완료 처리'}`);
-    check.addEventListener('click',()=>mutate(()=>api.toggle(task.id,!task.completed),'완료 상태를 변경했습니다.'));
+    check.addEventListener('click',()=>mutate(()=>api.toggle(task.id,!task.completed),'완료 상태를 변경했습니다.',false,{id:task.id,control:'.task-check',fallback:'#reload'}));
     row.querySelector('.edit').setAttribute('aria-label', `${task.title} 수정`);
     row.querySelector('.delete').setAttribute('aria-label', `${task.title} 삭제`);
     row.querySelector('.edit').addEventListener('click',()=>openForm(task));
-    row.querySelector('.delete').addEventListener('click',()=>{if(confirm(`‘${task.title}’ 과제를 삭제할까요?`)) mutate(()=>api.remove(task.id),'과제를 삭제했습니다.');});
+    row.querySelector('.delete').addEventListener('click',()=>{if(confirm(`‘${task.title}’ 과제를 삭제할까요?`)) mutate(()=>api.remove(task.id),'과제를 삭제했습니다.',false,{id:task.id,control:'.delete',fallback:'#reload'});});
     fragment.append(row);
   }
   list.replaceChildren(fragment);
@@ -70,12 +83,14 @@ async function load() {
   tasks = data; loadState = 'ready'; connection('online'); render(); setBusy(busy);
 }
 async function refresh() {
-  if (busy) return; loadState = 'loading'; connection('checking'); notice(); render(); setBusy(true);
+  if (busy) return;
+  const focusTarget = document.activeElement === $('#reload') ? {fallback:'#reload'} : null;
+  loadState = 'loading'; connection('checking'); notice(); render(); setBusy(true);
   try { await load(); } catch (error) { loadState='error'; connection(connectionAfterError(error)); notice(error.message,true); render(); }
-  finally {setBusy(false);}
+  finally {setBusy(false);restoreFocus(focusTarget);}
 }
 // 변경 요청과 이후 조회는 분리해, 저장 성공 후 조회만 실패한 경우 중복 등록을 방지한다.
-async function mutate(action, message, fromForm = false) {
+async function mutate(action, message, fromForm = false, focusTarget = null) {
   if (busy) return; setBusy(true); notice(); $('#form-error').hidden = true;
   try {
     await action();
@@ -87,7 +102,7 @@ async function mutate(action, message, fromForm = false) {
     const message = mutationErrorMessage(error);
     if (fromForm) { $('#form-error').textContent=message; $('#form-error').hidden=false; }
     else notice(message,true);
-  } finally { setBusy(false); }
+  } finally { setBusy(false); restoreFocus(focusTarget); }
 }
 function openForm(task = null) {
   if (busy) return; editing = task; form.reset(); $('#form-error').hidden = true;
@@ -101,7 +116,7 @@ form.addEventListener('submit', event => {
   const task={subject:e.subject.value.trim(),title:e.title.value.trim(),dueDate:e.dueDate.value,memo:e.memo.value.trim(),completed:e.completed.checked};
   if (!task.subject || !task.title || !task.dueDate) { $('#form-error').textContent='과목명, 과제명, 마감일을 입력해 주세요.'; $('#form-error').hidden=false; return; }
   const target=editing;
-  mutate(()=>target?api.update(target.id,task):api.create(task),target?'과제 정보를 수정했습니다.':'새 과제를 등록했습니다. 일정 관리에서 확인할 수 있습니다.',true);
+  mutate(()=>target?api.update(target.id,task):api.create(task),target?'과제 정보를 수정했습니다.':'새 과제를 등록했습니다. 일정 관리에서 확인할 수 있습니다.',true,target ? {id:target.id,control:'.edit',fallback:'#reload'} : {fallback:'#add-task'});
 });
 function changePage() {
   page = location.hash === '#tasks' ? 'tasks' : 'dashboard'; const dashboard=page==='dashboard';
